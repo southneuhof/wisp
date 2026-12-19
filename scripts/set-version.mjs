@@ -18,5 +18,5 @@ for (const path of [
   writeFileSync(path, JSON.stringify(manifest, null, 2) + '\n')
 }
 console.log(
-  `All Wisp packages now target ${version}. Run pnpm install and pnpm release:prepare before tagging v${version}.`,
+  `All Wisp packages now target ${version}. Run pnpm install and pnpm release:prepare before pushing to main.`,
 )

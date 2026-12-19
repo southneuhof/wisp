@@ -109,11 +109,13 @@ assert(
   run('git', ['status', '--porcelain']) === '',
   'Commit release changes before publishing',
 )
-assert(
-  run('git', ['describe', '--tags', '--exact-match', 'HEAD']) ===
-    `v${workspace.version}`,
-  `Check out release tag v${workspace.version}`,
-)
+if (process.env.GITHUB_REF_TYPE === 'tag') {
+  assert(
+    run('git', ['describe', '--tags', '--exact-match', 'HEAD']) ===
+      `v${workspace.version}`,
+    `Check out release tag v${workspace.version}`,
+  )
+}
 if (process.env.GITHUB_ACTIONS === 'true') {
   assert(
     process.env.GITHUB_REPOSITORY === 'southneuhof/wisp',
@@ -173,19 +175,17 @@ for (const { manifest, tarball, integrity } of packages) {
     /E404/.test(existing.stderr),
     `Registry preflight failed: ${existing.stderr}`,
   )
-  const result = spawnSync(
-    'npm',
-    [
-      'publish',
-      tarball,
-      '--access=public',
-      '--ignore-scripts',
-      '--registry=https://registry.npmjs.org/',
-      '--tag',
-      manifest.version.includes('-') ? 'next' : 'latest',
-    ],
-    { stdio: 'inherit' },
-  )
+  const publishArgs = [
+    'publish',
+    tarball,
+    '--access=public',
+    '--ignore-scripts',
+    '--registry=https://registry.npmjs.org/',
+    '--tag',
+    manifest.version.includes('-') ? 'next' : 'latest',
+  ]
+  if (process.env.GITHUB_ACTIONS === 'true') publishArgs.push('--provenance')
+  const result = spawnSync('npm', publishArgs, { stdio: 'inherit' })
   assert(
     result.status === 0,
     `Publishing failed for ${manifest.name}; resolve the registry error before rerunning`,

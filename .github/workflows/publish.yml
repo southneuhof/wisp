@@ -1,22 +1,25 @@
 name: Publish to npm
+
 on:
   push:
-    tags: ['v*']
+    branches:
+      - main
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
-      tag:
-        description: Existing release tag, for example v0.2.0
-        required: true
-        type: string
       publish:
         description: Publish after verification (false performs a dry run)
-        default: false
+        default: true
         type: boolean
+
 permissions:
   contents: read
+
 concurrency:
   group: npm-publish
   cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -24,23 +27,59 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v6
+      - name: Checkout
+        uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
           fetch-depth: 0
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
         with:
           node-version: '24'
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: npm install --global npm@11.19.1
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm release:prepare
-        if: github.event_name != 'push' && !inputs.publish
-      - run: pnpm release:publish
-        if: github.event_name == 'push' || inputs.publish
-      - uses: actions/upload-artifact@v4
+
+      - name: Check npm registry for current version
+        id: check
+        run: |
+          set -eu
+          registry=https://registry.npmjs.org
+          version=$(node -p "require('./package.json').version")
+          needs_publish=false
+          for pkg in core vue vue-ui react react-ui; do
+            name="@southneuhof/wisp-$pkg"
+            if npm view "$name@$version" version --registry "$registry" >/dev/null 2>&1; then
+              echo "$name@$version is already on npm."
+            else
+              echo "$name@$version needs publishing."
+              needs_publish=true
+            fi
+          done
+          echo "needs_publish=$needs_publish" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        if: steps.check.outputs.needs_publish == 'true' || (github.event_name == 'workflow_dispatch' && !inputs.publish)
+        uses: pnpm/action-setup@v4
+
+      - name: Ensure npm supports Trusted Publishing
+        if: steps.check.outputs.needs_publish == 'true'
+        run: npm install --global npm@latest
+
+      - name: Install workspace dependencies
+        if: steps.check.outputs.needs_publish == 'true' || (github.event_name == 'workflow_dispatch' && !inputs.publish)
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare release (dry run)
+        if: github.event_name == 'workflow_dispatch' && !inputs.publish
+        run: pnpm release:prepare
+
+      - name: Prepare and publish to npm
+        if: steps.check.outputs.needs_publish == 'true' && (github.event_name != 'workflow_dispatch' || inputs.publish)
+        run: pnpm release:publish
+
+      - name: Upload release tarballs
+        if: steps.check.outputs.needs_publish == 'true' || (github.event_name == 'workflow_dispatch' && !inputs.publish)
+        uses: actions/upload-artifact@v4
         with:
           name: wisp-release-packages
           path: artifacts/*.tgz

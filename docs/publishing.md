@@ -51,16 +51,14 @@ This uses GitHub OIDC instead of storing an npm publish token. A new trusted-pub
 ## Subsequent releases
 
 ```sh
-pnpm release:version 0.2.1
+pnpm release:version 0.4.4
 pnpm install
 pnpm release:prepare
 git add .
-git commit -m "Release Wisp 0.2.1"
-git tag v0.2.1
+git commit -m "Release Wisp 0.4.4"
 git push origin main
-git push origin v0.2.1
 ```
 
-A pushed `v*` tag starts `.github/workflows/publish.yml`. It checks out that tag, repeats preparation, and publishes through npm trusted publishing. Prerelease versions use the `next` dist-tag; ordinary releases use `latest`.
+Pushing a bumped version to `main` (or pushing a `v*` tag) starts `.github/workflows/publish.yml`. If the current version is already published on npm, the workflow exits cleanly without republishing; otherwise it repeats preparation and publishes all five packages via npm trusted publishing with `--provenance`. Prerelease versions use the `next` dist-tag; ordinary releases use `latest`.
 
-The workflow can also be run manually against an existing tag. Its `publish` input defaults to false for a dry run. Publication is restricted to `southneuhof/wisp`. The workflow uses GitHub-hosted runners and grants `id-token: write`; no `NPM_TOKEN` secret is needed after trusted publishing is configured.
+The workflow can also be run manually via `workflow_dispatch` (set `publish: false` for a dry run). Publication is restricted to `southneuhof/wisp`. The workflow uses GitHub-hosted runners and grants `id-token: write`; no `NPM_TOKEN` secret is needed after trusted publishing is configured.
